@@ -86,6 +86,13 @@ export class Game {
 
   // --- predicao de tiro/municao (so feedback; o servidor manda) ---
   private localWeapon = 1;
+  /**
+   * Seq do comando em que a troca de arma foi pedida. Enquanto o servidor nao
+   * confirmar esse seq, um snapshot antigo NAO pode desfazer a escolha do
+   * jogador - era assim que apertar "3" com ping alto simplesmente nao fazia
+   * nada, porque o snapshot anterior a troca reinstalava a arma antiga.
+   */
+  private weaponRequestSeq = -1;
   private predictedAmmo = 0;
   private predictedReserve = 0;
   private localShots: number[] = [];
@@ -194,7 +201,7 @@ export class Game {
     this.reloadEndsAt = me.reloadEndsAt;
     this.lastSnapshotAmmo = me.ammo;
 
-    if (me.weapon !== this.localWeapon) {
+    if (me.lastProcessedSeq >= this.weaponRequestSeq && me.weapon !== this.localWeapon) {
       this.localWeapon = me.weapon;
       this.viewModel.select(me.weapon);
       this.input.weapon = me.weapon;
@@ -244,6 +251,7 @@ export class Game {
     this.predictedReserve = me.reserve;
     this.localNextFireAt = 0;
     this.reloadEndsAt = 0;
+    this.weaponRequestSeq = -1;
     this.fireHeld = true; // exige soltar o gatilho depois de renascer
   }
 
@@ -290,9 +298,15 @@ export class Game {
     if (death.victimId === this.myId) {
       this.hud.showEvent('ELIMINADO', 'lose', 3000);
       this.input.releaseAll();
+    } else if (death.killerId === null) {
+      // Morte sem abatedor (queda). Creditar o abate a quem nao atirou seria
+      // mentira na tela do jogador.
+      this.hud.addKillfeed(`${this.theirName} caiu`);
     } else {
       const region = death.region === 'HEAD' ? ' (na cabeca)' : '';
-      this.hud.addKillfeed(`${this.myName} eliminou ${this.theirName}${region}`);
+      const autor = death.killerId === this.myId ? this.myName : this.theirName;
+      const vitima = death.killerId === this.myId ? this.theirName : this.myName;
+      this.hud.addKillfeed(`${autor} eliminou ${vitima}${region}`);
     }
     if (death.trade) this.hud.addKillfeed('TROCA: os dois cairam juntos');
   }
@@ -402,6 +416,7 @@ export class Game {
 
     if (cmd.weapon !== this.localWeapon) {
       this.localWeapon = cmd.weapon;
+      this.weaponRequestSeq = cmd.seq;
       this.viewModel.select(cmd.weapon);
       this.localNextFireAt = this.interp.serverTime(performance.now()) + EQUIP_MS;
     }

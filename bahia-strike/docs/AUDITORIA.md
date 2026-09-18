@@ -84,6 +84,25 @@ Todos foram encontrados **executando** o jogo ou os testes, nao lendo o codigo.
   `ANALISE.md`, secao 4).
 - **Reteste:** 3 testes novos — PASSARAM.
 
+### BUG-09 — Trocar de arma nao funcionava (condicao de corrida)
+- **Como apareceu:** o teste de navegador passou uma vez e **falhou na
+  reexecucao seguinte**. So apareceu porque a suite foi rodada de novo.
+- **Causa:** o cliente aceitava a arma vinda de qualquer snapshot. Um snapshot
+  gerado ANTES de o servidor processar o comando de troca reinstalava a arma
+  antiga e ainda sobrescrevia a escolha do jogador no gerenciador de input.
+- **Impacto:** com ping alto, apertar 1/2/3 simplesmente nao fazia nada, de
+  forma intermitente — o tipo de bug que o jogador culpa o proprio teclado.
+- **Correcao:** mesma reconciliacao ja usada na municao — a arma do servidor so
+  e aceita depois que ele confirma o `seq` em que a troca foi pedida.
+- **Reteste:** 3 execucoes seguidas do roteiro de navegador — PASSARAM todas.
+
+### BUG-10 — Placar de abates creditava morte que ninguem causou
+- **Como apareceu:** revisao do tratamento de `killerId` nulo.
+- **Causa:** em 1v1 o codigo assumia "se a vitima nao sou eu, o abate e meu".
+- **Impacto:** se o adversario morresse por queda, a tela anunciaria um abate
+  que nao aconteceu.
+- **Correcao:** a mensagem usa `killerId`; sem abatedor, mostra "fulano caiu".
+
 ---
 
 ## 2. MATRIZ DE TESTES
@@ -130,6 +149,7 @@ Todos foram encontrados **executando** o jogo ou os testes, nao lendo o codigo.
 | Recarga | dura o tempo da arma e debita reserva | PASSOU | E+N |
 | Recarregar cheio / sem reserva | nao faz nada | PASSOU | E |
 | Troca de arma | cancela recarga + tempo de saque | PASSOU | E+N |
+| Troca de arma com ping alto | **nao** e desfeita por snapshot antigo | PASSOU | N |
 | Pistola semiautomatica | 1 tiro por clique | PASSOU | E |
 | Atirar durante o countdown | bloqueado, sem gastar municao | PASSOU | E |
 | Atirar depois de morto | bloqueado | PASSOU | E |
@@ -193,7 +213,11 @@ Todos foram encontrados **executando** o jogo ou os testes, nao lendo o codigo.
 | Alem do teto de rebobinagem | **nao** acerta fantasma antigo | PASSOU | E |
 | Erro de predicao em jogo | `0.000 m` medido no F3 | PASSOU | N |
 
-**Total: 67 testes automatizados + 2 roteiros de navegador. Todos passando.**
+**Total: 67 testes automatizados + 3 roteiros de navegador. Todos passando.**
+
+> Observacao de metodo: o BUG-09 so apareceu na **reexecucao** de um teste que
+> ja tinha passado. Condicao de corrida nao se prova com uma execucao boa —
+> os roteiros de navegador foram rodados repetidamente de proposito.
 
 ---
 
