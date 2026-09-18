@@ -112,6 +112,9 @@ export interface PlayerSnapshot {
   id: string;
   name: string;
   pos: Vec3;
+  /** Velocidade autoritativa. Sem ela a reconciliacao do cliente zera o impulso. */
+  vel: Vec3;
+  onGround: boolean;
   yaw: number;
   pitch: number;
   hp: number;
@@ -179,13 +182,19 @@ export interface RoomErrorMessage {
   message: string;
 }
 
+/** Onde um projetil terminou. O tipo decide o efeito: faisca, sangue ou nada. */
+export interface ShotImpact {
+  p: Vec3;
+  kind: 'WALL' | 'PLAYER' | 'AIR';
+}
+
 /** Evento visual/sonoro de disparo. Nao carrega dano (o dano vem em DamageEvent). */
 export interface ShotEvent {
   shooterId: string;
   weapon: number;
   origin: Vec3;
-  /** Um ponto final por projetil (shotgun tem varios). */
-  ends: Vec3[];
+  /** Um impacto por projetil (a escopeta tem varios). */
+  impacts: ShotImpact[];
   /** true se ao menos um projetil acertou um jogador. */
   hitPlayer: boolean;
 }
@@ -194,6 +203,11 @@ export interface DamageEvent {
   targetId: string;
   attackerId: string;
   amount: number;
+  /**
+   * HP/colete restantes do alvo. Enviados com -1 para quem NAO e o alvo:
+   * o atacante recebe a confirmacao do acerto, mas nao ganha um medidor de
+   * vida do adversario que o jogo nao pretende dar.
+   */
   hp: number;
   armor: number;
   region: HitRegion;

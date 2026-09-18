@@ -12,6 +12,7 @@ import {
   dirFromAngles,
   getWeapon,
   makeRng,
+  playerAABB,
   raycastWorld,
   rayPlayer,
   clamp,
@@ -22,6 +23,7 @@ import {
   type RoomStateMessage,
   type RoundEndEvent,
   type ShotEvent,
+  type ShotImpact,
   type Vec3,
   type WorldSnapshot,
 } from '@bahia/shared';
@@ -176,6 +178,7 @@ export class Room {
     const aliveAtTickStart = new Map(this.players.map((p) => [p.id, p.alive]));
 
     for (const p of this.players) this.processPlayer(p, now, frozen, aliveAtTickStart);
+    this.separatePlayers();
     for (const p of this.players) p.recordHistory(now);
 
     switch (this.phase) {
@@ -212,6 +215,56 @@ export class Room {
     if (now - this.lastSnapshotAt >= 1000 / GAME.SNAPSHOT_RATE) {
       this.lastSnapshotAt = now;
       this.sendSnapshot(now);
+    }
+  }
+
+  /**
+   * Impede que dois jogadores ocupem o mesmo espaco.
+   *
+   * A separacao e feita SO no servidor, de proposito. O cliente enxerga o
+   * adversario com ~110ms de atraso (interpolacao); se ele tentasse prever essa
+   * colisao, preveria contra uma posicao que ja mudou e o resultado seria
+   * rubber-band constante em qualquer encontro. Empurrando so aqui, o erro
+   * aparece como uma correcao pequena, que a suavizacao do cliente absorve, e
+   * acontece apenas nos poucos ticks em que os corpos de fato se sobrepoem.
+   */
+  private separatePlayers(): void {
+    const R = GAME.PLAYER.RADIUS;
+    const H = GAME.PLAYER.HEIGHT;
+    for (let i = 0; i < this.players.length; i++) {
+      for (let j = i + 1; j < this.players.length; j++) {
+        const a = this.players[i];
+        const b = this.players[j];
+        if (!a.alive || !b.alive) continue;
+
+        // Sem sobreposicao vertical nao ha do que se separar (um esta em cima).
+        if (a.movement.pos.y + H <= b.movement.pos.y) continue;
+        if (b.movement.pos.y + H <= a.movement.pos.y) continue;
+
+        let dx = b.movement.pos.x - a.movement.pos.x;
+        let dz = b.movement.pos.z - a.movement.pos.z;
+        let dist = Math.hypot(dx, dz);
+        const minDist = R * 2;
+        if (dist >= minDist) continue;
+
+        if (dist < 1e-4) {
+          // Exatamente sobrepostos: escolhe um eixo qualquer, mas deterministico.
+          dx = 1;
+          dz = 0;
+          dist = 1;
+        }
+        const push = (minDist - dist) / 2 + 1e-3;
+        const nx = (dx / dist) * push;
+        const nz = (dz / dist) * push;
+        a.movement.pos.x -= nx;
+        a.movement.pos.z -= nz;
+        b.movement.pos.x += nx;
+        b.movement.pos.z += nz;
+
+        // Empurrar para dentro de parede seria pior que a sobreposicao.
+        unstickFromWall(a.movement.pos, nx, nz, +1);
+        unstickFromWall(b.movement.pos, nx, nz, -1);
+      }
     }
   }
 
@@ -341,7 +394,7 @@ export class Room {
     const rewind = clamp(p.rtt / 2 + GAME.NET.INTERP_DELAY_MS, 0, GAME.NET.MAX_REWIND_MS);
     const rewindTime = now - rewind;
 
-    const ends: Vec3[] = [];
+    const impacts: ShotImpact[] = [];
     let hitPlayer = false;
 
     for (let pellet = 0; pellet < w.pellets; pellet++) {
@@ -353,6 +406,7 @@ export class Room {
       let end: Vec3 = worldHit
         ? worldHit.point
         : { x: origin.x + dir.x * w.range, y: origin.y + dir.y * w.range, z: origin.z + dir.z * w.range };
+      let kind: ShotImpact['kind'] = worldHit ? 'WALL' : 'AIR';
 
       let bestHit: { target: ServerPlayer; t: number; region: HitRegion; point: Vec3 } | null = null;
       for (const target of this.players) {
@@ -366,13 +420,14 @@ export class Room {
 
       if (bestHit) {
         end = bestHit.point;
+        kind = 'PLAYER';
         hitPlayer = true;
         this.applyHit(p, bestHit.target, w.slot, bestHit.region, bestHit.t);
       }
-      ends.push(end);
+      impacts.push({ p: end, kind });
     }
 
-    const shot: ShotEvent = { shooterId: p.id, weapon: p.weapon, origin, ends, hitPlayer };
+    const shot: ShotEvent = { shooterId: p.id, weapon: p.weapon, origin, impacts, hitPlayer };
     this.emitter.toRoom(this.code, Events.SHOT, shot);
   }
 
@@ -398,7 +453,11 @@ export class Room {
       region,
       weapon: weaponSlot,
     };
-    this.emitter.toRoom(this.code, Events.DAMAGE, dmg);
+    // O alvo recebe os numeros reais; o atacante recebe so a confirmacao.
+    if (target.socketId) this.emitter.toSocket(target.socketId, Events.DAMAGE, dmg);
+    if (attacker.socketId) {
+      this.emitter.toSocket(attacker.socketId, Events.DAMAGE, { ...dmg, hp: -1, armor: -1 });
+    }
 
     if (out.killed && target.alive && !target.pendingDeath) {
       // A morte so e efetivada no fim do tick - e o que permite empate honesto.
@@ -554,6 +613,14 @@ export class Room {
       if (p.socketId) this.emitter.toSocket(p.socketId, Events.ROOM_STATE, this.roomStateFor(p.id));
     }
   }
+}
+
+/** Desfaz o empurrao se ele jogou o jogador para dentro da geometria. */
+function unstickFromWall(pos: Vec3, nx: number, nz: number, sign: number): void {
+  const aabb = playerAABB(pos, GAME.PLAYER.RADIUS, GAME.PLAYER.HEIGHT);
+  if (!WORLD.anyOverlap(aabb)) return;
+  pos.x += nx * sign;
+  pos.z += nz * sign;
 }
 
 /** Desvia a direcao dentro de um cone de `spread` radianos. */

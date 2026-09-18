@@ -201,6 +201,8 @@ export class ServerPlayer {
       id: this.id,
       name: this.name,
       pos: { ...this.movement.pos },
+      vel: { ...this.movement.vel },
+      onGround: this.movement.onGround,
       yaw: this.yaw,
       pitch: this.pitch,
       hp: Math.round(this.hp),

@@ -101,8 +101,11 @@ test('dois headshots de rifle matam e encerram o round', () => {
 
   fire(h, h.a, t);
   assert.equal(h.of(Events.SHOT).length, 1, 'o tiro nao saiu');
-  const dmg1 = h.of(Events.DAMAGE);
+  // O alvo recebe o evento preciso; o atacante recebe a versao com hp oculto.
+  const dmg1 = h.of(Events.DAMAGE).filter((d: any) => d.hp >= 0);
+  const confirmacao = h.of(Events.DAMAGE).filter((d: any) => d.hp === -1);
   assert.equal(dmg1.length, 1, 'o dano nao foi aplicado');
+  assert.equal(confirmacao.length, 1, 'o atacante nao recebeu confirmacao de acerto');
   assert.equal(dmg1[0].region, 'HEAD');
   assert.ok(h.b.hp < GAME.MAX_HP, 'o alvo nao perdeu vida');
 
@@ -498,7 +501,7 @@ test('compensacao de lag: acerta onde o atirador realmente viu o alvo', () => {
 
   fire(h, h.a, t + 16);
   assert.equal(
-    h.of(Events.DAMAGE).length,
+    h.of(Events.DAMAGE).filter((d: any) => d.hp >= 0).length,
     1,
     'sem compensacao de lag o jogador com ping alto nunca acerta',
   );
@@ -516,4 +519,43 @@ test('sem compensacao excessiva: alvo parado ha muito tempo nao e acertado no pa
   h.clear();
   fire(h, h.a, t + 16);
   assert.equal(h.of(Events.DAMAGE).length, 0, 'acertou um fantasma de 500ms atras');
+});
+
+test('dois jogadores nao ocupam o mesmo espaco', () => {
+  const h = makeRoom(T0);
+  const t = toPlaying(h);
+  // Coloca os dois praticamente em cima um do outro.
+  place(h.a, { x: 0, y: 0, z: -18 }, 0, 0, t);
+  place(h.b, { x: 0.1, y: 0, z: -18 }, 0, 0, t);
+  h.room.tick(t + 16);
+  const d = Math.hypot(
+    h.a.movement.pos.x - h.b.movement.pos.x,
+    h.a.movement.pos.z - h.b.movement.pos.z,
+  );
+  assert.ok(d > GAME.PLAYER.RADIUS, `jogadores sobrepostos (dist=${d.toFixed(3)})`);
+});
+
+test('a separacao empurra ate o limite e nao atravessa parede', () => {
+  const h = makeRoom(T0);
+  const t = toPlaying(h);
+  // Encostados na parede oeste (x = -32): o empurrao nao pode vazar.
+  place(h.a, { x: -31.5, y: 0, z: 0 }, 0, 0, t);
+  place(h.b, { x: -31.4, y: 0, z: 0 }, 0, 0, t);
+  for (let i = 0; i < 10; i++) h.room.tick(t + i * 16);
+  assert.ok(h.a.movement.pos.x > -32, `jogador A vazou para ${h.a.movement.pos.x}`);
+  assert.ok(h.b.movement.pos.x > -32, `jogador B vazou para ${h.b.movement.pos.x}`);
+});
+
+test('jogador morto nao empurra o vivo', () => {
+  const h = makeRoom(T0);
+  const t = toPlaying(h);
+  place(h.a, { x: 0, y: 0, z: -18 }, 0, 0, t);
+  place(h.b, { x: 0.05, y: 0, z: -18 }, 0, 0, t);
+  h.b.alive = false;
+  const antes = { ...h.a.movement.pos };
+  h.room.tick(t + 16);
+  assert.ok(
+    Math.abs(h.a.movement.pos.x - antes.x) < 0.01,
+    'o corpo do morto empurrou o jogador vivo',
+  );
 });

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BAHIA STRIKE</title>
+<meta name="description" content="FPS 1v1 online nas ruas de uma Salvador ficticia." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#127917;</text></svg>" />
+<link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+<canvas id="viewport"></canvas>
+
+<!-- ------------------------------------------------------------- MENU -->
+<section id="menu" class="screen">
+  <div class="brand">
+    <h1>BAHIA<span>STRIKE</span></h1>
+    <p class="tagline">1v1 nas ruas de Salvador</p>
+  </div>
+  <div class="panel">
+    <label class="field">
+      <span>SEU NOME</span>
+      <input id="name-input" maxlength="16" autocomplete="off" placeholder="Carlos" />
+    </label>
+    <button id="btn-create" class="btn btn-primary">CRIAR PARTIDA</button>
+    <div class="join-row">
+      <input id="code-input" maxlength="6" autocomplete="off" placeholder="BAH123" />
+      <button id="btn-join" class="btn">ENTRAR</button>
+    </div>
+    <div class="menu-links">
+      <button id="btn-help" class="btn btn-ghost">COMO JOGAR</button>
+      <button id="btn-settings" class="btn btn-ghost">CONFIGURACOES</button>
+    </div>
+  </div>
+  <p class="footer-note">Servidor: <span id="server-label">-</span></p>
+</section>
+
+<!-- ------------------------------------------------------------ LOBBY -->
+<section id="lobby" class="screen hidden">
+  <h2>SALA CRIADA</h2>
+  <div class="code-box">
+    <span class="code-label">CODIGO</span>
+    <strong id="room-code">------</strong>
+  </div>
+  <button id="btn-copy" class="btn btn-primary">COPIAR LINK DE CONVITE</button>
+  <p id="copy-hint" class="hint">Mande o link pro seu amigo no WhatsApp.</p>
+  <div class="slots">
+    <div class="slot" id="slot-0"><span class="slot-title">JOGADOR 1</span><span class="slot-name">-</span></div>
+    <div class="slot" id="slot-1"><span class="slot-title">JOGADOR 2</span><span class="slot-name">Aguardando...</span></div>
+  </div>
+  <p id="lobby-status" class="hint">Esperando o segundo jogador entrar.</p>
+  <button id="btn-leave" class="btn btn-ghost">VOLTAR AO MENU</button>
+</section>
+
+<!-- -------------------------------------------------------------- HUD -->
+<div id="hud" class="hidden">
+  <div id="crosshair"><i class="ch ch-t"></i><i class="ch ch-b"></i><i class="ch ch-l"></i><i class="ch ch-r"></i><i class="ch ch-dot"></i></div>
+
+  <div id="scoreboard">
+    <div class="score-side"><span class="score-name" id="score-name-me">VOCE</span><span class="score-value" id="score-me">0</span></div>
+    <div class="score-mid"><span id="round-label">ROUND 1</span><small id="round-target">ATE 5</small></div>
+    <div class="score-side right"><span class="score-value" id="score-them">0</span><span class="score-name" id="score-name-them">ADVERSARIO</span></div>
+  </div>
+
+  <div id="phase-banner" class="hidden"><span id="phase-text">3</span></div>
+  <div id="event-banner" class="hidden"></div>
+
+  <div id="hud-left">
+    <div class="vital"><span class="vital-label">VIDA</span><div class="bar"><i id="hp-bar"></i></div><span id="hp-value">100</span></div>
+    <div class="vital armor"><span class="vital-label">COLETE</span><div class="bar"><i id="armor-bar"></i></div><span id="armor-value">50</span></div>
+  </div>
+
+  <div id="hud-right">
+    <div id="weapon-name">LADEIRA</div>
+    <div id="ammo"><span id="ammo-mag">30</span><span id="ammo-reserve">/ 60</span></div>
+    <div id="reload-bar" class="hidden"><i></i></div>
+    <div id="weapon-slots">
+      <span data-slot="0">1 MARE</span><span data-slot="1">2 LADEIRA</span><span data-slot="2">3 PELO</span>
+    </div>
+  </div>
+
+  <div id="hud-net"><span id="ping-value">PING --</span><span id="fps-value">-- FPS</span></div>
+  <div id="damage-flash"></div>
+  <div id="hitmarker" class="hidden"></div>
+  <div id="killfeed"></div>
+</div>
+
+<!-- -------------------------------------------------------- FIM DE JOGO -->
+<section id="matchend" class="screen hidden">
+  <h2 id="match-result">VITORIA</h2>
+  <p id="match-detail">5 x 3</p>
+  <button id="btn-rematch" class="btn btn-primary">JOGAR NOVAMENTE</button>
+  <p id="rematch-status" class="hint"></p>
+  <button id="btn-menu" class="btn btn-ghost">VOLTAR AO MENU</button>
+</section>
+
+<!-- ------------------------------------------------------------ MODAIS -->
+<section id="modal" class="screen hidden">
+  <div class="panel modal-panel">
+    <h3 id="modal-title">COMO JOGAR</h3>
+    <div id="modal-body"></div>
+    <button id="btn-modal-close" class="btn btn-primary">FECHAR</button>
+  </div>
+</section>
+
+<div id="pause-hint" class="hidden"><strong>CLIQUE PARA JOGAR</strong><span>ESC libera o mouse</span></div>
+<div id="toast" class="hidden"></div>
+<div id="connection-overlay" class="hidden"><div class="spinner"></div><span id="connection-text">Conectando...</span></div>
+<pre id="debug" class="hidden"></pre>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

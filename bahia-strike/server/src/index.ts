@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,26 @@ const ORIGINS = RAW_ORIGINS === '*' ? '*' : RAW_ORIGINS.split(',').map((o) => o.
 const SERVE_CLIENT = process.env.SERVE_CLIENT !== 'false';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const clientDist = path.resolve(here, '../../../client/dist');
+/**
+ * O servidor roda tanto de src/ (tsx, desenvolvimento) quanto de dist/
+ * (producao), e em alguns deploys o cliente e copiado para junto do servidor.
+ * Procurar em vez de assumir evita o 404 silencioso mais chato do deploy.
+ */
+function acharClientDist(): string | null {
+  const candidatos = [
+    process.env.CLIENT_DIST,
+    path.resolve(here, '../../client/dist'),
+    path.resolve(here, '../../../client/dist'),
+    path.resolve(process.cwd(), 'client/dist'),
+    path.resolve(process.cwd(), '../client/dist'),
+    path.resolve(here, '../public'),
+  ].filter((c): c is string => typeof c === 'string' && c.length > 0);
+  for (const dir of candidatos) {
+    if (fs.existsSync(path.join(dir, 'index.html'))) return dir;
+  }
+  return null;
+}
+const clientDist = acharClientDist();
 
 export interface StartedServer {
   port: number;
@@ -46,13 +66,21 @@ export function createServer(port = PORT): Promise<StartedServer> {
     res.json({ ok: true, ...manager.stats(), uptime: Math.round(process.uptime()) });
   });
 
-  if (SERVE_CLIENT) {
+  if (SERVE_CLIENT && clientDist) {
+    log.info('SERVER', `servindo o cliente de ${clientDist}`);
     app.use(express.static(clientDist));
     // SPA: /join/BAH123 tem que servir o index, nao 404.
     app.get(/^\/(?!health).*/, (_req, res) => {
       res.sendFile(path.join(clientDist, 'index.html'), (err) => {
         if (err) res.status(404).send('Cliente nao compilado. Rode: npm run build');
       });
+    });
+  } else if (SERVE_CLIENT) {
+    log.warn('SERVER', 'client/dist nao encontrado - rodando so como backend de jogo');
+    app.get('/', (_req, res) => {
+      res
+        .status(503)
+        .send('Cliente nao compilado. Rode "npm run build" ou use o Vite em :5173.');
     });
   }
 
